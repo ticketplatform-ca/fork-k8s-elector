@@ -57,9 +57,13 @@ jobs:
 
           sort -u "$managed_file" -o "$managed_file"
 
-          # Files changed by this PR.
+          # Files changed by this PR. Three-dot range diffs from the merge-base
+          # (where the PR branched) to HEAD, so files added on the base branch
+          # after divergence don't show up as PR changes — without this, an old
+          # PR branch that pre-dates a managed file's deployment would falsely
+          # flag that file as touched.
           changed_file=$(mktemp)
-          git diff --name-only "$BASE_SHA" "$HEAD_SHA" | sort -u > "$changed_file"
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" | sort -u > "$changed_file"
 
           # Intersection = managed files the PR touches.
           violations=$(comm -12 "$managed_file" "$changed_file" || true)
