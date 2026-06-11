@@ -1,9 +1,9 @@
-name: GATM Managed Files Guard
+name: Repo File Manager — Managed Files Guard
 
-# Fails a pull request that modifies a file managed by GATM (GitHub Action
-# Template Management). Managed files are owned by GATM and overwritten on the
-# next deploy, so editing them in this repository has no lasting effect.
-# To change a managed file, open a PR in the GATM source repository instead.
+# Fails a pull request that modifies a file managed by Repo File Manager.
+# Managed files are owned by the source repository and overwritten on the
+# next deploy, so editing them locally has no lasting effect. To change a
+# managed file, open a PR in the Repo File Manager source repository instead.
 
 on:
   pull_request:
@@ -19,36 +19,37 @@ jobs:
   guard:
     name: Managed files guard
     runs-on: ubuntu-latest
-    # Skip GATM's own deploy/cleanup PRs: they legitimately modify managed
-    # files and all run on gatm-* branches. Without this, GATM's own PRs would
-    # fail this guard and could not be auto-merged.
-    if: ${{ !startsWith(github.head_ref, 'gatm-') }}
+    # Skip Repo File Manager's own deploy/cleanup PRs: they legitimately modify
+    # managed files. GATM-feature PRs run on gatm-* branches and File Bundles
+    # PRs run on fb-* branches. Without this skip, those PRs would fail the
+    # guard and could not be auto-merged.
+    if: ${{ !startsWith(github.head_ref, 'gatm-') && !startsWith(github.head_ref, 'fb-') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Fail if a GATM-managed file was modified
+      - name: Fail if a managed file was modified
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eEuo pipefail
 
-          # Build the set of GATM-managed paths in this repository.
+          # Build the set of Repo File Manager-managed paths in this repository.
           managed_file=$(mktemp)
 
-          # Workflow files follow the gatm-* prefix (covers opt-in gatm-* and
-          # global gatm-global-*, including this guard itself).
+          # GATM-feature workflow files follow the gatm-* prefix (covers opt-in
+          # gatm-* and global gatm-global-*, including this guard itself).
           if [[ -d .github/workflows ]]; then
             find .github/workflows -maxdepth 1 -type f -name 'gatm-*.yml' >> "$managed_file"
           fi
 
-          # Project bundle files: every path listed in a per-bundle state file,
+          # File Bundles feature: every path listed in a per-bundle state file,
           # plus the state files themselves.
-          if [[ -d .gatm ]]; then
-            for state in .gatm/managed-files.*.json; do
+          if [[ -d .fb ]]; then
+            for state in .fb/managed-files.*.json; do
               [[ -f "$state" ]] || continue
               echo "$state" >> "$managed_file"
               jq -r '.paths[]?' "$state" >> "$managed_file"
@@ -69,17 +70,17 @@ jobs:
           violations=$(comm -12 "$managed_file" "$changed_file" || true)
 
           if [[ -z "$violations" ]]; then
-            echo "No GATM-managed files were modified."
+            echo "No Repo File Manager-managed files were modified."
             exit 0
           fi
 
           {
-            echo "## ❌ GATM-managed files were modified"
+            echo "## ❌ Repo File Manager-managed files were modified"
             echo ""
-            echo "These files are managed by GATM and are overwritten on the next deploy."
+            echo "These files are managed by Repo File Manager and are overwritten on the next deploy."
             echo "Editing them in this repository has no lasting effect."
             echo ""
-            echo "To change them, open a pull request in the GATM source repository instead."
+            echo "To change them, open a pull request in the Repo File Manager source repository instead."
             echo ""
             echo "| Modified managed file |"
             echo "|-----------------------|"
@@ -87,7 +88,7 @@ jobs:
 
           while IFS= read -r f; do
             [[ -n "$f" ]] || continue
-            echo "::error file=$f::$f is managed by GATM and is overwritten on the next deploy. Change it in the GATM source repository instead."
+            echo "::error file=$f::$f is managed by Repo File Manager and is overwritten on the next deploy. Change it in the source repository instead."
             echo "| \`$f\` |" >> "$GITHUB_STEP_SUMMARY"
           done <<< "$violations"
 
